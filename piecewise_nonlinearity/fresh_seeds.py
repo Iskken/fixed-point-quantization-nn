@@ -8,6 +8,11 @@ is one call of train_qat.py (or train_float.py) in its own process, as in tune.p
     .venv/bin/python -m piecewise_nonlinearity.fresh_seeds results   # test accuracy per seed, mean ± std, the
                                                     # paired comparison with the STE (writes summary_w2a2.json)
     --no-control on any of them leaves out the control runs (item 3 below)
+    --with ewgs dsq on any of them adds EWGS and/or DSQ (step 8) as rows of the same table, with their chosen
+        settings (selection_ewgs_<bits>.json, selection_dsq_<bits>.json). They add no STE control (that rule is
+        for the staircase variants), and every staircase row is compared with them at p < 0.0083 (PLAN.md,
+        change 5: Bonferroni over the 6 comparisons with EWGS and DSQ). With --with, `results` writes
+        summary_<bits>_with-<methods>.json, so the summary of the main comparison is never overwritten.
 
 Start it from the repository root, detached, so that closing the terminal or logging out does not stop it:
     setsid nohup .venv/bin/python -m piecewise_nonlinearity.fresh_seeds run > /dev/null 2>&1 < /dev/null &
@@ -94,7 +99,9 @@ BLOCKS = {  # per bit width, in run order: (row label, tuning block of tune.py);
             ("staircase, exact backward", "piecewise"),
             ("staircase, slope-1 backward", "piecewise-slope1")),
 }
+OTHERS = {"ewgs": "EWGS", "dsq": "DSQ"}  # --with: tuning block -> row label (step 8)
 WIN_P = 0.025  # change 5: p < 0.05 with a Bonferroni correction for the 2 bit widths
+WIN_P_OTHERS = 0.05 / 6  # change 5: a win against EWGS or DSQ only at p < 0.0083 (Bonferroni over 6)
 WIN_SEEDS = 3  # change 5: higher on at least 3 of the 4 seeds
 TRAINERS = ("piecewise_nonlinearity.train_qat", "piecewise_nonlinearity.train_float")
 RUNNERS = ("piecewise_nonlinearity.fresh_seeds", "piecewise_nonlinearity.tune", "piecewise_nonlinearity.schedule_study")
@@ -176,20 +183,21 @@ def qat_item(row, kind, bits, seed, method, epochs, lr, settings, extra=()):
             "resume": os.path.join(args.ckpt_dir, GROUP, f"{name}_resume.pt")}
 
 
-def plan(bits, control=True, extra=()):
-    """(every run of step 10 at `bits`, in run order; the rows of the table, in display order)."""
+def plan(bits, control=True, extra=(), methods=()):
+    """(every run of step 10 at `bits`, in run order; the rows of the table, in display order). methods: EWGS
+    and/or DSQ rows to add (--with)."""
     rows = [{"row": "float model", "kind": "float"}]
-    for label, block in BLOCKS[bits]:
+    for label, block in BLOCKS[bits] + tuple((OTHERS[m], m) for m in methods):
         method, epochs, lr, settings = chosen(block, bits)
         rows.append({"row": label, "kind": "main", "block": block, "method": method, "epochs": epochs, "lr": lr,
-                     "settings": settings})
+                     "settings": settings, "other": block in OTHERS})
     budgets = {r["epochs"] for r in rows[1:]}
     if len(budgets) != 1:
         raise SystemExit(f"the selections were tuned at different budgets ({sorted(budgets)}); step 10 needs one")
     if control:  # the STE at every learning rate of a staircase variant that differs from the STE's
         ste, lrs = rows[1], {}
         for r in rows[2:]:
-            if r["lr"] != ste["lr"]:
+            if r["lr"] != ste["lr"] and not r["other"]:
                 lrs.setdefault(r["lr"], []).append(r["row"])
         rows += [{**ste, "row": f"STE at lr {train_qat.short(lr)} (control)", "kind": "control", "lr": lr,
                   "control_for": rows_for} for lr, rows_for in lrs.items()]
@@ -292,14 +300,14 @@ def _stop_on_signal(signum, frame):
     raise Stop()
 
 
-def run(bits, control=True, call=default_call, extra=()):
+def run(bits, control=True, call=default_call, extra=(), methods=()):
     others = jobs()
     if others:
         print("Not started: another training job or runner is active on this machine:")
         for pid, cmd in sorted(others.items()):
             print(f"  {pid}  {cmd}")
         return 1
-    items, _ = plan(bits, control, extra)
+    items, _ = plan(bits, control, extra, methods)
     os.makedirs(os.path.dirname(STOP), exist_ok=True)  # so that `touch STOP` works from the first minute
     if os.path.exists(STOP):
         os.remove(STOP)
@@ -307,6 +315,7 @@ def run(bits, control=True, call=default_call, extra=()):
     previous = signal.signal(signal.SIGTERM, _stop_on_signal)  # pkill: log the stop instead of dying silently
     try:
         log(f"start: step 10 at {bits}" + ("" if control else ", without the control")
+            + (f", with {', '.join(OTHERS[m] for m in methods)}" if methods else "")
             + f"; {sum(map(is_done, items))} of {len(items)} runs finished")
         left = run_queue(items, call)
         log(f"finished: step 10 at {bits}" + (f"; {len(left)} runs did not finish: " + ", ".join(it["name"] for it in left)
@@ -411,8 +420,8 @@ def duration(minutes):
     return f"{h} h {m:02d} min" if h else f"{m} min"
 
 
-def status(bits, control=True, extra=()):
-    items, rows = plan(bits, control, extra)
+def status(bits, control=True, extra=(), methods=()):
+    items, rows = plan(bits, control, extra, methods)
     found = jobs()
     mine = sorted(pid for pid, cmd in found.items() if RUNNERS[0] in cmd.split())
     current = last_started() if mine else None
@@ -505,11 +514,12 @@ def paired(a, b):
 
 
 def win_rule(c, swapped=False):
-    """The win rule of change 5 for a over b (swapped: b over a). None until all seeds are paired."""
+    """The win rule of change 5 for a over b (swapped: b over a), at the comparison's threshold (WIN_P unless it
+    sets "threshold"). None until all seeds are paired."""
     if c["n"] < len(SEEDS):
         return None
     sign, wins = (-1, c["lower_on"]) if swapped else (1, c["higher_on"])
-    return sign * c["mean"] > 0 and c["p"] is not None and c["p"] < WIN_P and wins >= WIN_SEEDS
+    return sign * c["mean"] > 0 and c["p"] is not None and c["p"] < c.get("threshold", WIN_P) and wins >= WIN_SEEDS
 
 
 def verdict(c):
@@ -527,8 +537,8 @@ def plus_minus(m, sd):
     return "-" if m is None else f"{m:.2f}" + (f" ± {sd:.2f}" if sd is not None else "")
 
 
-def results(bits, control=True, extra=(), write=True):
-    items, rows = plan(bits, control, extra)
+def results(bits, control=True, extra=(), write=True, methods=()):
+    items, rows = plan(bits, control, extra, methods)
     table = []
     for r in rows:
         if r["kind"] == "float":
@@ -544,6 +554,10 @@ def results(bits, control=True, extra=(), write=True):
                    for t in table[2:] if t["kind"] == "main"]
     comparisons += [{"a": variant, "b": t["row"], "kind": "the same learning rate (control)", **paired(acc[variant], acc[t["row"]])}
                     for t in table if t["kind"] == "control" for variant in t["control_for"]]
+    comparisons += [{"a": t["row"], "b": o["row"], "kind": f"against {o['row']} (p < {WIN_P_OTHERS:.4f})",
+                     "threshold": WIN_P_OTHERS, **paired(acc[t["row"]], acc[o["row"]])}
+                    for t in table[2:] if t["kind"] == "main" and not t["other"]
+                    for o in table if o.get("other")]
 
     print(f"Step 10 at {bits}, fresh seeds {SEEDS[0]}-{SEEDS[-1]}: test accuracy (%) after the last epoch, exact "
           f"rounding, after BatchNorm re-estimation\n(the primary metric, PLAN.md change 5). - = not finished; "
@@ -567,7 +581,8 @@ def results(bits, control=True, extra=(), write=True):
           f"{len(SEEDS)} seeds are finished.")
     for c in comparisons:
         c["win_rule_met"], c["swapped_rule_met"], c["verdict"] = win_rule(c), win_rule(c, swapped=True), verdict(c)
-        print(f"\n{c['a']} - {c['b']}" + ("   [control]" if c["kind"].endswith("(control)") else ""))
+        print(f"\n{c['a']} - {c['b']}" + ("   [control]" if c["kind"].endswith("(control)") else "")
+              + (f"   [win only at p < {c['threshold']:.4f}]" if "threshold" in c else ""))
         if not c["n"]:
             print("  no seed finished for both yet")
             continue
@@ -576,9 +591,10 @@ def results(bits, control=True, extra=(), write=True):
               + (f", t = {c['t']:.2f} ({c['df']} df), p = {c['p']:.3f}" if c["p"] is not None else "")
               + f"; higher on {c['higher_on']} of {c['n']} seeds")
         print(f"  verdict: {c['verdict']}")
-    if sum(t["kind"] == "main" for t in table) > 2:
+    n_variants = sum(t["kind"] == "main" and not t.get("other") for t in table) - 1
+    if n_variants > 1:
         print("\nNote: the win rule was pre-registered for one staircase against the STE per bit width; "
-              f"{sum(t['kind'] == 'main' for t in table) - 1} variants are compared here.")
+              f"{n_variants} variants are compared here.")
 
     summary = {
         "bits": bits, "epochs": rows[1]["epochs"], "seeds": list(SEEDS),
@@ -598,7 +614,8 @@ def results(bits, control=True, extra=(), write=True):
         "written": time.strftime("%Y-%m-%d %H:%M:%S"),
     }
     if write:
-        path = os.path.join(RESULTS, GROUP, f"summary_{tune.bits_tag(bits)}.json")
+        suffix = f"_with-{'-'.join(methods)}" if methods else ""
+        path = os.path.join(RESULTS, GROUP, f"summary_{tune.bits_tag(bits)}{suffix}.json")
         tune.write_json(summary, path)
         print(f"\nwritten to {rel(path)}")
     return summary
@@ -610,9 +627,12 @@ def main(argv=None):
     p.add_argument("--bits", default="2/2", choices=sorted(BLOCKS))
     p.add_argument("--no-control", action="store_true",
                    help="leave out the control runs (the STE at a staircase variant's learning rate)")
+    p.add_argument("--with", dest="methods", nargs="+", default=[], choices=sorted(OTHERS),
+                   help="also run / show EWGS and/or DSQ with their chosen settings (step 8)")
     a = p.parse_args(argv)
     command = {"run": run, "status": status, "results": results}[a.command]
-    code = command(a.bits, not a.no_control)
+    methods = tuple(m for m in OTHERS if m in a.methods)  # a fixed order: EWGS, then DSQ
+    code = command(a.bits, not a.no_control, methods=methods)
     return code if isinstance(code, int) else 0  # results returns its summary
 
 

@@ -191,7 +191,17 @@ def test_run_names_contain_every_setting():
 
 @pytest.mark.parametrize("argv", [
     ["--method", "ste", "--bits", "2/2", "--alpha-end", "3"],  # a staircase setting for the STE
-    ["--method", "ewgs", "--bits", "2/2"],  # added in step 8
+    ["--method", "ewgs", "--bits", "2/2", "--alpha-end", "3"],  # a staircase setting for EWGS
+    ["--method", "ste", "--bits", "2/2", "--delta", "1e-3"],  # an EWGS setting for the STE
+    ["--method", "piecewise", "--bits", "2/2", "--dsq-alpha", "0.2"],  # a DSQ setting for the staircase
+    ["--method", "ewgs", "--bits", "2/2", "--delta", "1e-3", "--hessian-g", "max"],  # Hessian setting, fixed delta
+    ["--method", "ewgs", "--bits", "2/2", "--delta", "-1"],
+    ["--method", "ewgs", "--bits", "2/2", "--hessian-every", "0"],
+    ["--method", "ewgs", "--bits", "2/2", "--hessian-g", "mean"],
+    ["--method", "dsq", "--bits", "2/2", "--dsq-alpha", "0.5"],  # DSQ keeps alpha below 0.5
+    ["--method", "dsq", "--bits", "2/2", "--dsq-alpha", "0"],
+    ["--method", "dsq", "--bits", "2/2", "--dsq-alpha-mode", "fixed", "--lr-alpha", "1e-4"],  # nothing to learn
+    ["--method", "dsq", "--bits", "2/2", "--lr-alpha", "0"],
     ["--method", "ste", "--bits", "32/32"],  # nothing quantized
     ["--method", "ste", "--bits", "2"],
     ["--method", "piecewise", "--bits", "2/2", "--ramp-fraction", "0"],

@@ -4,9 +4,19 @@ QAT fine-tuning from the float ResNet-20: one run per call, the same protocol fo
     python -m piecewise_nonlinearity.train_qat --group tune --method piecewise --bits 2/2 --seed 0 \
         --epochs 60 --lr 1e-3 --alpha-end 2 --beta 2
     python -m piecewise_nonlinearity.train_qat --group tune --method ste --bits 2/2 --seed 0 --epochs 60 --lr 1e-3
+    python -m piecewise_nonlinearity.train_qat --group tune --method ewgs --bits 4/4 --seed 0 --epochs 120 --lr 1e-3
+    python -m piecewise_nonlinearity.train_qat --group tune --method dsq --bits 4/4 --seed 0 --epochs 120 --lr 1e-3
 
-Methods: ste, and piecewise (our staircase); ewgs and dsq are added in step 8. --bits W/A, with 32 for
-float: 2/32 quantizes only the weights, 32/2 only the activations.
+Methods: ste, piecewise (our staircase), ewgs and dsq. All four use the same quantizer (quantizers/base.py: the
+same l, u, clipping, levels, output scale, initialization and optimizers) and differ only in the discretizer.
+STE, EWGS and DSQ all round exactly in the training forward pass and differ in the backward pass:
+  ewgs: g (1 + delta sign(g) (x_n - x_q)); delta per quantizer from the Hessian (default: G = 3 std, every
+        --hessian-every 10 epochs from epoch 11, as the official code; --hessian-at-start yes also before
+        epoch 1) or fixed (--delta). quantizers/ewgs.py.
+  dsq:  the derivative of DSQ's tanh curve (steep between levels, flat at the levels), with alpha per quantizer,
+        learned (--lr-alpha, its own Adam with the cosine) or fixed (--dsq-alpha-mode fixed), starting at
+        --dsq-alpha 0.2, kept in [0.01, 0.499]. quantizers/dsq.py.
+--bits W/A, with 32 for float: 2/32 quantizes only the weights, 32/2 only the activations.
 
 One run (PLAN.md, changes 1-5):
   1. ResNet-20 with quantized block convolutions, loaded from the float model of the run's seed
@@ -30,7 +40,9 @@ A run that ends below its start (validation after re-estimation) or hits a non-f
 Logged per epoch: training loss and accuracy (with the training forward), validation accuracy with exact
 rounding, for the staircase also with its forward S (the forward gap), with re-estimation every
 --reestimate-every epochs, the share of weights that changed level and the share that went back to the
-level of two epochs before, l, u and the output scale of every layer, alpha, and the time. The fit to the
+level of two epochs before, l, u and the output scale of every layer, alpha (staircase), delta of every
+quantizer and the time of its Hessian update (EWGS: delta_w, delta_a, hessian_seconds), alpha of every quantizer
+and its learning rate (DSQ: alpha_w, alpha_a, lr_alpha), and the time. The fit to the
 training data is also measured like validation, on --train-eval-size fixed training images without
 augmentation (train_eval_*: exact rounding, S, and exact rounding after re-estimation when it is done);
 this measurement does not change what is trained.
@@ -73,19 +85,28 @@ from piecewise_nonlinearity.models.quant_layers import (QConv2d, init_quantizers
                                                          qconv_factory, quantizers, reestimate_bn,
                                                          split_parameters)
 from piecewise_nonlinearity.models.resnet20 import ResNet20
+from piecewise_nonlinearity.models.quant_layers import discretizer_parameters
+from piecewise_nonlinearity.quantizers import dsq as dsq_lib
+from piecewise_nonlinearity.quantizers import ewgs as ewgs_lib
 from piecewise_nonlinearity.quantizers.piecewise import BACKWARDS, alpha_at, set_staircase
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 METHODS = ("ste", "piecewise", "ewgs", "dsq")
-IMPLEMENTED = ("ste", "piecewise")  # EWGS and DSQ come with step 8
 GROUPS = ("pilot", "tune", "main", "ablation", "repro", "schedule", "explore", "smoke")
 DEV_SEED = 0  # the development seed: its runs choose settings, so they never evaluate the test set
 # the staircase's settings and their defaults; other methods reject them, so no setting is silently ignored
 STAIRCASE = {"alpha_end": 2.0, "beta": 2.0, "backward": "exact", "alpha_start": 1.0, "ramp_fraction": 0.5,
              "lr_alpha_power": 0.0}
+# EWGS: delta from the Hessian unless --delta fixes it; the Hessian settings apply only then
+EWGS_HESSIAN = {"hessian_g": "3std", "hessian_every": 10, "hessian_at_start": "no"}
+EWGS = {"delta": None, **EWGS_HESSIAN}
+# DSQ: alpha starts at 0.2 (paper 4.2.3) and is learned with its own rate, unless --dsq-alpha-mode fixed
+DSQ = {"dsq_alpha": 0.2, "dsq_alpha_mode": "learned", "lr_alpha": 1e-5}
+OWN_SETTINGS = {"piecewise": STAIRCASE, "ewgs": EWGS, "dsq": DSQ}  # every method's own settings and defaults
 # settings added after the first runs: kept out of the config and the name while at their default (or not
-# applicable), so the results of earlier runs keep matching
-LATER_DEFAULTS = {"lr_schedule": "cosine", "lr_alpha_power": 0.0}
+# applicable), so the results of earlier runs keep matching. EWGS and DSQ settings are None for every other
+# method, so they never appear in the config of an STE or staircase run.
+LATER_DEFAULTS = {"lr_schedule": "cosine", "lr_alpha_power": 0.0, **{k: None for k in (*EWGS, *DSQ)}}
 # arguments that do not change what is trained: paths, machine, checkpointing, tests, and the training-data
 # measurement (tests/test_train_qat.py checks that it changes nothing)
 NOT_SETTINGS = ("results_dir", "raw_dir", "ckpt_dir", "pretrained_dir", "workers", "device", "save_every",
@@ -131,6 +152,19 @@ def parse_args(argv=None):
     s.add_argument("--lr-alpha-power", type=float,
                    help="the learning rates follow alpha: both are multiplied by (alpha / alpha_start)^-p at every "
                         "step (default 0: they do not)")
+    e = p.add_argument_group("EWGS, --method ewgs only")
+    e.add_argument("--delta", type=float, help="fixed scaling factor delta for every quantizer (default: from the "
+                                               "Hessian, starting at 0)")
+    e.add_argument("--hessian-g", choices=ewgs_lib.G_RULES,
+                   help="G in delta = (Tr(H)/N) / G: 3std (paper, default) or max (paper Table 4)")
+    e.add_argument("--hessian-every", type=int, help="epochs between Hessian updates of delta (default 10)")
+    e.add_argument("--hessian-at-start", choices=("no", "yes"),
+                   help="also update delta before epoch 1 (default no: the official code never updates at the "
+                        "start, so the first 10 epochs train with delta = 0, the STE)")
+    d = p.add_argument_group("DSQ, --method dsq only")
+    d.add_argument("--dsq-alpha", type=float, help="alpha at the start, or for the whole run if fixed (default 0.2)")
+    d.add_argument("--dsq-alpha-mode", choices=dsq_lib.ALPHA_MODES, help="learned (default) or fixed")
+    d.add_argument("--lr-alpha", type=float, help="learning rate of the learned alpha (Adam, cosine; default 1e-5)")
     p.add_argument("--reestimate-every", type=int, default=10,
                    help="epochs between validation points with BatchNorm re-estimation (0: start and end only)")
     p.add_argument("--train-eval-size", type=int, default=5000,
@@ -147,8 +181,6 @@ def parse_args(argv=None):
     p.add_argument("--pretrained-dir", default=os.path.join(HERE, "pretrained"))
     args = p.parse_args(argv)
 
-    if args.method not in IMPLEMENTED:
-        p.error(f"--method {args.method} is added in step 8 (quantizers/{args.method}.py); not implemented yet")
     try:
         args.w_bits, args.a_bits = parse_bits(args.bits)
     except argparse.ArgumentTypeError as e:
@@ -157,15 +189,39 @@ def parse_args(argv=None):
         p.error("--epochs must be at least 1")
     if args.train_eval_size < 0:
         p.error("--train-eval-size must be 0 or more")
-    given = [k for k in STAIRCASE if getattr(args, k) is not None]
+    for method, own in OWN_SETTINGS.items():  # no setting of another method is silently ignored
+        given = [k for k in own if getattr(args, k) is not None]
+        if given and args.method != method:
+            p.error(f"{', '.join('--' + k.replace('_', '-') for k in given)} only apply to --method {method}")
     if args.method == "piecewise":
         for k, default in STAIRCASE.items():
             if getattr(args, k) is None:
                 setattr(args, k, default)
         if not 0.0 < args.ramp_fraction <= 1.0:
             p.error("--ramp-fraction must be in (0, 1]")
-    elif given:
-        p.error(f"{', '.join('--' + k.replace('_', '-') for k in given)} only apply to --method piecewise")
+    elif args.method == "ewgs":
+        if args.delta is not None:  # fixed delta: the Hessian settings do not apply
+            given = [k for k in EWGS_HESSIAN if getattr(args, k) is not None]
+            if given:
+                p.error(f"{', '.join('--' + k.replace('_', '-') for k in given)} only apply without --delta")
+            if args.delta < 0:
+                p.error("--delta must be 0 or more")
+        else:
+            for k, default in EWGS_HESSIAN.items():
+                if getattr(args, k) is None:
+                    setattr(args, k, default)
+            if args.hessian_every < 1:
+                p.error("--hessian-every must be at least 1")
+    elif args.method == "dsq":
+        if args.dsq_alpha_mode == "fixed" and args.lr_alpha is not None:
+            p.error("--lr-alpha only applies to a learned alpha")
+        for k, default in DSQ.items():
+            if getattr(args, k) is None and not (k == "lr_alpha" and args.dsq_alpha_mode == "fixed"):
+                setattr(args, k, default)
+        if not dsq_lib.ALPHA_MIN <= args.dsq_alpha <= dsq_lib.ALPHA_MAX:
+            p.error(f"--dsq-alpha must be in [{dsq_lib.ALPHA_MIN}, {dsq_lib.ALPHA_MAX}]")
+        if args.lr_alpha is not None and args.lr_alpha <= 0:
+            p.error("--lr-alpha must be positive")
     return args
 
 
@@ -198,6 +254,16 @@ def run_name(args):
         if args.lr_alpha_power != STAIRCASE["lr_alpha_power"]:
             stair += f"-lrpow{short(args.lr_alpha_power)}"
         parts.append(stair)
+    elif args.method == "ewgs":
+        if args.delta is not None:
+            parts.append(f"delta{short(args.delta)}")
+        else:
+            parts.append("hess" + ("" if args.hessian_g == "3std" else f"-{args.hessian_g}")
+                         + ("" if args.hessian_every == 10 else f"-every{args.hessian_every}")
+                         + ("-at0" if args.hessian_at_start == "yes" else ""))
+    elif args.method == "dsq":
+        parts.append(f"alpha{short(args.dsq_alpha)}-{args.dsq_alpha_mode}"
+                     + (f"-lra{short(args.lr_alpha)}" if args.dsq_alpha_mode == "learned" else ""))
     parts += [f"e{args.epochs}", f"s{args.seed}"]
     if args.batch_size != 256:
         parts.append(f"bs{args.batch_size}")
@@ -215,10 +281,12 @@ def build_model(args, device):
     if not os.path.exists(path):
         raise SystemExit(f"{path} not found; train it first with "
                          f"python -m piecewise_nonlinearity.train_float --seed {args.seed}")
-    stair = ({"alpha": args.alpha_start, "beta": args.beta, "backward": args.backward}
-             if args.method == "piecewise" else {})
+    own = {"piecewise": lambda: {"alpha": args.alpha_start, "beta": args.beta, "backward": args.backward},
+           "ewgs": lambda: {"delta": args.delta if args.delta is not None else 0.0},  # Hessian: starts at 0
+           "dsq": lambda: {"alpha": args.dsq_alpha, "mode": args.dsq_alpha_mode}}
+    kwargs = own[args.method]() if args.method in own else {}
     model = ResNet20(num_classes=DATASETS[args.dataset]["n_classes"],
-                     conv_layer=qconv_factory(args.method, args.w_bits, args.a_bits, **stair))
+                     conv_layer=qconv_factory(args.method, args.w_bits, args.a_bits, **kwargs))
     load_float_weights(model, torch.load(path, map_location="cpu", weights_only=True)["model"])
     return model.to(device), path
 
@@ -314,13 +382,17 @@ def rounded(x, digits=6):
 # ---------------------------------------------------------------------------------------------------- hooks
 
 class MethodHooks:
-    """What a method does during training besides the optimizer steps (the STE: nothing). EWGS (Hessian
-    update of delta every 10 epochs, in on_epoch_start) and DSQ add their own subclass in step 8."""
+    """What a method does during training besides the optimizer steps (the STE: nothing)."""
 
     def on_epoch_start(self, model, epoch):
         pass
 
     def on_step(self, model, step):
+        """Before the forward pass of every training step."""
+        pass
+
+    def after_step(self, model):
+        """After the optimizer steps of every training step."""
         pass
 
     def lr_scale(self):
@@ -330,6 +402,66 @@ class MethodHooks:
     def logged(self):
         """Values recorded once per epoch in the history, and once per step in steps.npz."""
         return {}
+
+    def epoch_logged(self, model):
+        """Values recorded once per epoch in the history only (e.g. one value per layer)."""
+        return {}
+
+
+def per_layer(model, value):
+    """{"w": [...], "a": [...]}: value(discretizer) for the weight and the activation quantizer of every
+    quantized convolution, in model order (None where a side is not quantized)."""
+    out = {"w": [], "a": []}
+    for _, m in quantized_convs(model):
+        for side, q in (("w", m.wq), ("a", m.aq)):
+            out[side].append(rounded(value(q.discretizer)) if q is not None else None)
+    return out
+
+
+class EWGSHooks(MethodHooks):
+    """EWGS's delta. Fixed (--delta): nothing to do. From the Hessian: updated before epoch e when
+    (e - 1) % every == 0, except before epoch 1 unless --hessian-at-start yes. With every = 10 that is before
+    epochs 11, 21, ...: the official code's "ep % update_every == 0 and ep != 0" with 0-based epochs. The batches
+    come from `dataset` (seeded augmentation) through their own generator, seeded by the run's seed and the epoch,
+    so the estimate is reproducible and leaves the training data unchanged."""
+
+    def __init__(self, args, dataset, device):
+        self.hessian = args.delta is None
+        self.g_rule, self.every, self.at_start = args.hessian_g, args.hessian_every, args.hessian_at_start == "yes"
+        self.dataset, self.device, self.batch_size, self.seed = dataset, device, args.batch_size, args.seed
+        self.seconds = None
+
+    def due(self, epoch):
+        return self.hessian and (epoch - 1) % self.every == 0 and (epoch > 1 or self.at_start)
+
+    def on_epoch_start(self, model, epoch):
+        self.seconds = None
+        if not self.due(epoch):
+            return
+        t0 = time.perf_counter()
+        seed = 1_000_003 * self.seed + epoch
+        batches = ewgs_lib.hessian_batches(self.dataset, ewgs_lib.HESSIAN_BATCHES, self.batch_size, seed, self.device)
+        generator = torch.Generator(device=self.device).manual_seed(seed)
+        ewgs_lib.set_deltas(model, ewgs_lib.hessian_deltas(model, batches, self.g_rule, generator))
+        self.seconds = round(time.perf_counter() - t0, 2)
+        deltas = [float(d.delta) for d in ewgs_lib.ewgs_discretizers(model)]
+        print(f"epoch {epoch}: delta from the Hessian, mean {np.mean(deltas):.3g}, range {min(deltas):.3g} to "
+              f"{max(deltas):.3g} ({self.seconds:.0f} s)", flush=True)
+
+    def epoch_logged(self, model):
+        d = per_layer(model, lambda disc: disc.delta)
+        return {"delta_w": d["w"], "delta_a": d["a"], "hessian_seconds": self.seconds}
+
+
+class DSQHooks(MethodHooks):
+    """DSQ's alpha: kept in [ALPHA_MIN, ALPHA_MAX] after every optimizer step (a fixed alpha never moves)."""
+
+    def after_step(self, model):
+        dsq_lib.clamp_alphas(model)
+
+    def epoch_logged(self, model):
+        a = per_layer(model, lambda disc: disc.alpha)
+        return {"alpha_w": a["w"], "alpha_a": a["a"]}
 
 
 class StaircaseHooks(MethodHooks):
@@ -439,13 +571,23 @@ def run(args):
     model, float_path = build_model(args, device)
     steps_per_epoch = len(train_loader) if args.max_batches is None else min(len(train_loader), args.max_batches)
     total_steps = args.epochs * steps_per_epoch
-    hooks = StaircaseHooks(args, total_steps) if args.method == "piecewise" else MethodHooks()
+    if args.method == "piecewise":
+        hooks = StaircaseHooks(args, total_steps)
+    elif args.method == "ewgs":
+        hooks = EWGSHooks(args, bn_loader.dataset, device)
+    elif args.method == "dsq":
+        hooks = DSQHooks()
+    else:
+        hooks = MethodHooks()
     soft = args.method == "piecewise"  # its training forward (S) differs from exact rounding
 
     net_params, quant_params = split_parameters(model)
     opt_net = torch.optim.Adam(net_params, lr=args.lr, weight_decay=args.weight_decay)
     opt_q = torch.optim.Adam(quant_params, lr=args.lr_q)
     optimizers = (opt_net, opt_q)
+    disc_params = discretizer_parameters(model)  # DSQ's learned alpha: its own Adam, no weight decay, the cosine
+    if disc_params:
+        optimizers += (torch.optim.Adam(disc_params, lr=args.lr_alpha),)
     schedulers = ([torch.optim.lr_scheduler.CosineAnnealingLR(o, T_max=args.epochs, eta_min=0.0) for o in optimizers]
                   if args.lr_schedule == "cosine" else [])  # constant: the rates stay at --lr and --lr-q
 
@@ -484,8 +626,10 @@ def run(args):
         changed, changed_layers, back, back_layers = level_changes(*levels, now)
         levels = (levels[1], now)
         entry = {"epoch": epoch, "lr": lrs[0], "lr_q": lrs[1], "train_loss": train_loss, "train_acc": train_acc,
+                 **({"lr_alpha": lrs[2]} if len(lrs) > 2 else {}),
                  **val, "level_changed": changed, "level_back": back, "level_changed_layers": changed_layers,
                  "level_back_layers": back_layers, **quantizer_values(model), **hooks.logged(),
+                 **hooks.epoch_logged(model),
                  "train_seconds": round(train_seconds, 2), "eval_seconds": round(eval_seconds, 2)}
         n_before = len(history.get("epoch", []))  # a key that is new (e.g. after a resume) gets None before
         for k, v in entry.items():
@@ -530,14 +674,14 @@ def run(args):
         init_quantizers(model, images.to(device))
         t0 = time.perf_counter()
         val, _ = validate(0)
-        log_epoch(0, None, None, (None, None), val, 0.0, time.perf_counter() - t0)
+        log_epoch(0, None, None, (None,) * len(optimizers), val, 0.0, time.perf_counter() - t0)
         print(f"start: val {fmt(val['val_acc'])}, after re-estimation {fmt(val['val_acc_reest'])}"
               + (f", with S {fmt(val['val_acc_soft'])}" if soft else ""), flush=True)
 
     for epoch in range(start_epoch + 1, args.epochs + 1):
+        t0 = time.perf_counter()  # EWGS's Hessian update counts as training time
         hooks.on_epoch_start(model, epoch)
         model.train()
-        t0 = time.perf_counter()
         step_loss, step_correct, step_size = [], [], []  # kept on the GPU: no synchronization inside the epoch
         for i, (x, y) in enumerate(batches(train_loader, args.max_batches)):
             hooks.on_step(model, (epoch - 1) * steps_per_epoch + i)
@@ -550,6 +694,7 @@ def run(args):
             scale = hooks.lr_scale()  # 1 unless the learning rates follow alpha
             for o in optimizers:
                 scaled_step(o, scale)
+            hooks.after_step(model)
             step_loss.append(loss.detach())
             step_correct.append((out.argmax(1) == y).sum())
             step_size.append(y.numel())

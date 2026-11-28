@@ -360,6 +360,55 @@ With the exact staircase (91.56) they separate the forward pass (a vs b) from th
 
 **Layer-wise on fresh seeds at 4/4 (`run_layerwise_seeds_4w4a.sh`, decided 2026-11-25, before the runs).** Seed 0 gave a 91.28 (STE control), b 91.16 (slope-1), so slope-1 stops there. c, the exact staircase, and d, the STE control, run on seeds 1–4 in group `main`, at the seed-0 setting (lr 3e-4, ramp 2, α_end 3, β 2), alternating seed by seed so a stop leaves complete pairs. Metric: test accuracy after re-estimation after the last stage. Comparisons, with the win rule of change 5 (higher mean, paired t-test p < 0.025, higher on at least 3 of 4 seeds): c vs d (does the staircase help inside the layer-wise method) and c vs the plain STE (91.31 ± 0.12; `results/qat/main/summary_w4a4.json`). About 8 runs × 1 h.
 
+## EWGS and DSQ (step 8, implemented 2026-11-28)
+
+**Same quantizer for every method.** EWGS and DSQ are discretizers of the shared quantizer (`quantizers/base.py`): the same l, u, clipping, levels, output scale, initialization, optimizers and BatchNorm re-estimation as the STE and the staircase. Like the STE, both round exactly in the training forward pass, so they differ from it only in the backward pass.
+- **EWGS** (`quantizers/ewgs.py`). The official CIFAR-10 code uses exactly our quantizer, so nothing is adapted. The backward pass is g · (1 + δ · sign(g) · (x_n − x_q)) (paper Eq. 4), with one δ per quantizer. δ comes from the Hessian as in the official `update_grad_scales`: Hutchinson's trace with up to 50 Rademacher samples per quantizer, 3 batches, G = 3σ, clipped at 0. It starts at 0 and is updated before epochs 11, 21, … (`EWGSHooks`). With δ = 0 the method is the STE bit for bit (tested). Two details differ from the official code, neither of which changes the estimate. The 3 batches come from their own seeded sampler, so the training data order is the same as for every other method. The BatchNorm statistics are restored after the extra forward passes.
+- **DSQ** (`quantizers/dsq.py`). Algorithm 1 quantizes with sgn(φ), so the forward pass is exact rounding. The backward pass goes through φ: slope (s·K/2)·sech²(K·(x − m_i)) on the grid, steepest between levels, flattest at them, with mean 1 over every interval. α gets its gradient through φ (Eq. 10). Departures from the paper, all needed for the shared quantizer:
+  - the shared output (no dequantization to [l, u]), with the gradient for l and u through the shared normalization;
+  - one α per quantizer, learned by its own Adam with the cosine (`--lr-alpha`; the paper gives no rate);
+  - α clamped to [0.01, 0.499] after every step (the paper: "(0, 0.5)"; its L2 bound has no value for λ).
+
+**Defaults taken for the open choices (change these before the tuning starts if we decide otherwise):**
+- **Decision 10:** option B. EWGS's 8th setting is the Hessian also before epoch 1 (`--hessian-at-start yes`). Without it, the first 10 epochs train with δ = 0, that is as the STE.
+- **The fixed-δ grid** is the paper's (change 4: 1e-5, 1e-4, 1e-3, 3e-3, 1e-2, 1e-1), not scaled with the bit width. EWGS's derivation (δ ≈ g''/|g|) does not depend on the number of levels. On seed 0 at 4/4 the Hessian gave δ ≈ 0.14–0.27 for weights and 0.004–0.01 for activations (measured 2026-11-28), inside that grid.
+- **DSQ:** α starts at 0.2 and is learned at 1e-5 (reference). The other 8 settings are as in change 4.
+- **Step 9 (reproductions):** postponed.
+
+**Tuning** (`tune.py`, blocks `ewgs` and `dsq`, which run only when named). The procedure is that of change 2. Step 2 runs the reference and its 8 named alternatives, not a 3 × 3 product grid. Edges: a fixed δ at 1e-5 or 1e-1 is extended to 1e-6 or 3e-1; α = 0.1 is extended to 0.05, in the same mode.
+
+**Fresh seeds** (`fresh_seeds.py --with ewgs dsq`). The chosen settings run on seeds 1–4 as extra rows of the same table, without an STE control. Every staircase row is compared with them at p < 0.0083 (change 5). The summary goes to `summary_<bits>_with-ewgs-dsq.json`.
+
+**Machines.** 2/2 on the 4 GB laptop and 4/4 on the 6 GB laptop, where the STE and staircase runs of each bit width were made. Every comparison then stays on one machine (change 4).
+
+**Measured cost** (6 GB laptop, 4/4, seed 0, 2026-11-28):
+
+| | Training epoch | Peak memory | One 120-epoch run |
+|---|---:|---:|---:|
+| STE | 20.5 s | 1.2 GB | 44 min (measured) |
+| EWGS, fixed δ | 25 s | 1.2 GB | about 53 min |
+| EWGS, Hessian δ | 25 s, plus about 255 s per Hessian update (11 per run) | 3.6 GB | about 100 min |
+| DSQ | 31 s | 1.6 GB | about 65 min |
+
+Per method and bit width: about 14 tuning runs plus 4 fresh seeds. That is about 40 h on the 6 GB laptop (4/4) and, at its measured speed-up of about 1.3×, about 31 h on the 4 GB laptop (2/2).
+
+**Check on the 4 GB laptop first.** The Hessian update peaks at 3.6 GB on the GPU, which may not fit in 4 GB. Before the 2/2 tuning, run one epoch with an update and look for an out-of-memory error:
+
+```
+.venv/bin/python -m piecewise_nonlinearity.train_qat --group smoke --method ewgs --bits 2/2 --seed 0 --epochs 1 \
+    --hessian-at-start yes --reestimate-every 0 --train-eval-size 0 --save-every 0
+```
+
+If it does not fit, the 2/2 EWGS tuning can move to another machine: a tuning only compares one method's settings with each other. The 2/2 fresh seeds then need the same answer.
+
+**How to run** (from the repository root, detached as for the other runners):
+```
+.venv/bin/python -m piecewise_nonlinearity.tune all --method ewgs --bits 4/4     # then --method dsq
+.venv/bin/python -m piecewise_nonlinearity.tune status --method ewgs --bits 4/4
+.venv/bin/python -m piecewise_nonlinearity.fresh_seeds run --bits 4/4 --with ewgs dsq     # after both tunings
+.venv/bin/python -m piecewise_nonlinearity.fresh_seeds results --bits 4/4 --with ewgs dsq
+```
+
 ## Compute budget
 
 Totals are in GPU hours, for one job at a time. "Measured" uses the per-epoch times above; "estimated" assumes EWGS and DSQ cost about as much as the staircase, and that MobileNetV2 QAT costs about 1.5 times our earlier placeholder measurement.
@@ -430,7 +479,7 @@ Times assume laptop B is about as fast as laptop A and that both train almost co
 7. **Open:** dropping 3/3, and the priority order of step 10.
 8. **Open:** the abstract's scope: ResNet-20 on CIFAR-10 only, with numbers from fresh seeds 1–4.
 9. **Open:** the order of the work by abstract tier: must have, should have, if time allows, after the abstract.
-10. **Open:** EWGS's 8th tuning setting (change 4): Hessian every 5 epochs (A), an extra Hessian update before epoch 0 (B), or G = mean |g| (C).
+10. **Default taken 2026-11-28 (step 8), open to change before the EWGS tuning:** EWGS's 8th tuning setting is B, an extra Hessian update before epoch 1 (the alternatives were A, every 5 epochs, and C, G = mean |g|).
 
 Once these are agreed, the README is updated in its plan table, rules, numbers to reproduce, compute budget and status.
 

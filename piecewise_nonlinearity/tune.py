@@ -10,6 +10,8 @@ staircase (changes 2 and 4). Every training run is one call of train_qat.py in i
                                                     # when named)
     python -m piecewise_nonlinearity.tune all --method piecewise-slope1       # pilot, then the staircase with
                                                     # the slope-1 backward, at 2/2 (runs only when named)
+    python -m piecewise_nonlinearity.tune all --method ewgs --bits 4/4     # pilot, then EWGS at 4/4 (EWGS and DSQ
+    python -m piecewise_nonlinearity.tune all --method dsq --bits 2/2      # run only when named)
     python -m piecewise_nonlinearity.tune pilot     # only the pilot and its decision
     python -m piecewise_nonlinearity.tune status    # what is finished and what runs next (trains nothing;
                                                     # takes the same --bits / --method filters)
@@ -60,6 +62,17 @@ How the plan's rules are applied; where the text leaves room, the choice made he
     feature/4_4_trainings), scored 92.38, against 91.84 for the tuned STE and 90.94 for the tuned staircase
     (seed 0, validation after re-estimation). Its runs have their own names (-ste- in place of -exact-) and
     its own selection file; the two earlier 2/2 tunings are kept.
+  - EWGS and DSQ, added on 2026-11-28 (step 8; PLAN.md, change 4): their own settings are not a 3 x 3 product
+    grid but a reference and 8 named alternatives ("cells"), so step 2 runs those 8 at the best learning rate.
+    Steps 1 and 3 and the learning-rate edge rule are the same as for every method.
+      EWGS reference: delta from the Hessian, G = 3 std, every 10 epochs, from epoch 11 (the official code).
+           Alternatives: fixed delta 1e-5, 1e-4, 1e-3, 3e-3, 1e-2, 1e-1 (EWGS Tables 4-5, and ours); G = max
+           (EWGS Table 4); the Hessian also before epoch 1 (PLAN.md decision 10, option B: without it the first
+           10 epochs train as the STE). Edge: a fixed delta at 1e-5 or 1e-1 is extended to 1e-6 or 3e-1.
+      DSQ reference: alpha starts at 0.2 and is learned at 1e-5 (DSQ 4.2.3; the paper gives no rate for alpha).
+           Alternatives: alpha starts at 0.1, 0.3 or 0.4 and is learned; alpha fixed at 0.1, 0.2, 0.3 or 0.4 (DSQ
+           Table 4: learned against fixed); alpha learned at 1e-4. Edge: alpha 0.1 is extended to 0.05, in the
+           same mode (no edge above: DSQ keeps alpha below 0.5).
 """
 
 import argparse
@@ -90,6 +103,22 @@ METHODS = {  # reference setting, the 3 x 3 grid of the method's own settings, e
             "grid": {"lr_q": (1e-6, 1e-5, 1e-4), "weight_decay": (0.0, 1e-4, 5e-4)},
             "edges": {"lr_q": (1e-7, 1e-3), "weight_decay": (None, 1e-3)}},  # 0 is the lowest weight decay
 }
+# EWGS and DSQ: a reference and 8 named alternatives ("cells"), and a rule for one value beyond them ("edge")
+EWGS_DELTAS = (1e-5, 1e-4, 1e-3, 3e-3, 1e-2, 1e-1)
+DSQ_REFERENCE = {"dsq_alpha": 0.2, "dsq_alpha_mode": "learned", "lr_alpha": 1e-5}
+METHODS["ewgs"] = {
+    "reference": {"hessian_g": "3std"},
+    "cells": [{"delta": d} for d in EWGS_DELTAS] + [{"hessian_g": "max"}, {"hessian_g": "3std", "hessian_at_start": "yes"}],
+    "edge": lambda c: ({"delta": {EWGS_DELTAS[0]: 1e-6, EWGS_DELTAS[-1]: 3e-1}[c["delta"]]}
+                       if c.get("delta") in (EWGS_DELTAS[0], EWGS_DELTAS[-1]) else None),
+}
+METHODS["dsq"] = {
+    "reference": DSQ_REFERENCE,
+    "cells": ([{**DSQ_REFERENCE, "dsq_alpha": a} for a in (0.1, 0.3, 0.4)]
+              + [{"dsq_alpha": a, "dsq_alpha_mode": "fixed"} for a in (0.1, 0.2, 0.3, 0.4)]
+              + [{**DSQ_REFERENCE, "lr_alpha": 1e-4}]),
+    "edge": lambda c: {**c, "dsq_alpha": 0.05} if c.get("dsq_alpha") == 0.1 else None,
+}
 # a block that trains `method` with settings `fixed` added to every run, and tunes the rest like `method`
 METHODS["piecewise-lrpow2"] = {**METHODS["piecewise"], "method": "piecewise", "fixed": {"lr_alpha_power": 2.0}}
 METHODS["piecewise-slope1"] = {**METHODS["piecewise"], "method": "piecewise", "fixed": {"backward": "ste"}}
@@ -99,7 +128,8 @@ PILOT_SETTINGS = {"alpha_end": 2.0, "beta": 2.0}  # the pilot's staircase (chang
 PILOT_THRESHOLD = 0.3
 ORDER = (("ste", "2/2"), ("piecewise", "2/2"), ("ste", "4/4"), ("piecewise", "4/4"))  # 2/2 first: the open question
 # blocks outside the plan's order: they run only when their method is named
-EXTRA = (("piecewise-lrpow2", "2/2"), ("piecewise-slope1", "2/2"))
+EXTRA = (("piecewise-lrpow2", "2/2"), ("piecewise-slope1", "2/2"),
+         ("ewgs", "2/2"), ("dsq", "2/2"), ("ewgs", "4/4"), ("dsq", "4/4"))
 
 
 class Stop(Exception):
@@ -267,10 +297,68 @@ def pilot(run, write=True):
 
 # ------------------------------------------------------------------------------------------------ the tuning
 
+def value(v):
+    """A setting as stored and compared: words stay words, numbers become floats."""
+    return v if isinstance(v, str) else float(v)
+
+
+def write_selection(method, bits, epochs, current, tried, write):
+    selection = {"method": method, "bits": bits, "epochs": epochs, "seed": SEED,
+                 "chosen": {"lr": current["lr"], **current["settings"]}, "chosen_run": current["name"],
+                 "chosen_val_acc_reest": current["val_acc_reest"], "n_runs": len(tried),
+                 "runs": jsonable(tried)}
+    if write:
+        write_json(selection, os.path.join(RESULTS, "tune", f"selection_{method}_{bits_tag(bits)}.json"))
+        log(f"chosen for {method} {bits}: {selection['chosen']} (val after re-estimation "
+            f"{fmt(current['val_acc_reest'])}, {len(tried)} runs)")
+    return selection
+
+
+def tune_cells(method, bits, epochs, run, write=True):
+    """The tuning procedure for a method whose own settings are a reference and named alternatives (EWGS, DSQ):
+    step 1 and its edge rule as in tune_block; step 2: the reference cell (reused) and every alternative at the
+    best learning rate, then the method's edge rule once; step 3: the learning-rate re-check as in tune_block."""
+    spec = METHODS[method]
+    ref = {k: value(v) for k, v in spec["reference"].items()}
+    tried, memo = [], {}
+
+    def go(lr, settings, step):
+        key = (float(lr), tuple(sorted((k, value(v)) for k, v in settings.items())))
+        if key not in memo:
+            memo[key] = run(method, bits, "tune", epochs, lr, settings, step)
+            tried.append(memo[key])
+        return memo[key]
+
+    current = best([go(lr, ref, "step 1: learning rate") for lr in LR_GRID])
+    lr_extension = edge_value(current["lr"], LR_GRID, LR_EDGES)
+    if lr_extension is not None:
+        current = best([current, go(lr_extension, ref, "edge: learning rate")])
+    lr = current["lr"]
+
+    current = best([go(lr, cell, "step 2: own settings") for cell in [ref] + spec["cells"]])
+    ext = spec["edge"](current["settings"])
+    if ext is not None:
+        current = best([current, go(lr, ext, "edge: own setting")])
+    chosen = current["settings"]
+
+    if chosen != ref:
+        step1_lrs = list(LR_GRID) + ([lr_extension] if lr_extension is not None else [])
+        neighbours = sorted((x for x in step1_lrs if x != lr), key=lambda x: abs(math.log(x / lr)))[:2]
+        current = best([current] + [go(x, chosen, "step 3: learning-rate re-check") for x in neighbours])
+        if lr_extension is None:
+            ext = edge_value(current["lr"], LR_GRID, LR_EDGES)
+            if ext is not None:
+                current = best([current, go(ext, chosen, "edge: learning rate, after the re-check")])
+    return write_selection(method, bits, epochs, current, tried, write)
+
+
 def tune_block(method, bits, epochs, run, write=True):
     """The tuning procedure of PLAN.md, changes 2 and 4, for one method at one bit width. Returns the selection.
-    A block with "fixed" settings trains its "method" with them added to every run (they are never tuned)."""
+    A block with "fixed" settings trains its "method" with them added to every run (they are never tuned).
+    A block with "cells" (EWGS, DSQ) is tuned by tune_cells."""
     spec = METHODS[method]
+    if "cells" in spec:
+        return tune_cells(method, bits, epochs, run, write)
     run_method, fixed = spec.get("method", method), spec.get("fixed", {})
     ref = spec["reference"]
     (a_key, a_grid), (b_key, b_grid) = spec["grid"].items()
@@ -312,15 +400,7 @@ def tune_block(method, bits, epochs, run, write=True):
             if ext is not None:
                 current = best([current, go(ext, chosen, "edge: learning rate, after the re-check")])
 
-    selection = {"method": method, "bits": bits, "epochs": epochs, "seed": SEED,
-                 "chosen": {"lr": current["lr"], **current["settings"]}, "chosen_run": current["name"],
-                 "chosen_val_acc_reest": current["val_acc_reest"], "n_runs": len(tried),
-                 "runs": jsonable(tried)}
-    if write:
-        write_json(selection, os.path.join(RESULTS, "tune", f"selection_{method}_{bits_tag(bits)}.json"))
-        log(f"chosen for {method} {bits}: {selection['chosen']} (val after re-estimation "
-            f"{fmt(current['val_acc_reest'])}, {len(tried)} runs)")
-    return selection
+    return write_selection(method, bits, epochs, current, tried, write)
 
 
 # ---------------------------------------------------------------------------------------------------- main
