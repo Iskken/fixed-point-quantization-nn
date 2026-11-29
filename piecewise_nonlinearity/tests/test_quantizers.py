@@ -11,7 +11,7 @@ Sanity checks for the quantizers (CPU only):  python -m pytest piecewise_nonline
     and changes nothing but the running statistics
   - its data uses the training augmentation, seeded per image: identical to torchvision's pipeline for the
     same draws, the same on every pass, and only training-split images
-EWGS with delta = 0 == STE is added with ewgs.py (step 8).
+EWGS and DSQ (EWGS with delta = 0 == STE, among others) are checked in test_ewgs_dsq.py.
 """
 
 import copy

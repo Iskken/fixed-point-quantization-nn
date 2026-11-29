@@ -17,10 +17,12 @@ import torch
 import torch.nn as nn
 
 from piecewise_nonlinearity.quantizers.base import Quantizer
+from piecewise_nonlinearity.quantizers.dsq import DSQ
+from piecewise_nonlinearity.quantizers.ewgs import EWGS
 from piecewise_nonlinearity.quantizers.piecewise import Staircase
 from piecewise_nonlinearity.quantizers.ste import STE
 
-DISCRETIZERS = {"ste": STE, "piecewise": Staircase}  # EWGS and DSQ are added in step 8
+DISCRETIZERS = {"ste": STE, "piecewise": Staircase, "ewgs": EWGS, "dsq": DSQ}
 
 
 class QConv2d(nn.Conv2d):
@@ -133,11 +135,18 @@ def init_quantizers(model, images):
         m.init_pending = False
 
 
+def discretizer_parameters(model):
+    """The discretizers' own trained parameters (DSQ's learned alpha; none for the STE, the staircase and EWGS)."""
+    return [p for q in quantizers(model) for p in q.discretizer.parameters()]
+
+
 def split_parameters(model):
-    """(network parameters, quantizer parameters): l, u and output_scale are trained separately (EWGS)."""
-    q_ids = {id(p) for q in quantizers(model) for p in q.parameters()}
+    """(network parameters, quantizer parameters): l, u and output_scale are trained separately (EWGS). The
+    discretizers' own parameters (discretizer_parameters) are in neither list: they get their own optimizer."""
+    disc_ids = {id(p) for p in discretizer_parameters(model)}
+    q_ids = {id(p) for q in quantizers(model) for p in q.parameters() if id(p) not in disc_ids}
     q_ids |= {id(m.output_scale) for m in model.modules() if isinstance(m, QConv2d)}
-    net = [p for p in model.parameters() if id(p) not in q_ids]
+    net = [p for p in model.parameters() if id(p) not in q_ids and id(p) not in disc_ids]
     quant = [p for p in model.parameters() if id(p) in q_ids]
     return net, quant
 
