@@ -390,7 +390,7 @@ With the exact staircase (91.56) they separate the forward pass (a vs b) from th
 | EWGS, Hessian δ | 25 s, plus about 255 s per Hessian update (11 per run) | 3.6 GB | about 100 min |
 | DSQ | 31 s | 1.6 GB | about 65 min |
 
-Per method and bit width: about 14 tuning runs plus 4 fresh seeds. That is about 40 h on the 6 GB laptop (4/4) and, at its measured speed-up of about 1.3×, about 31 h on the 4 GB laptop (2/2).
+Per method and bit width: 11–15 tuning runs plus 4 fresh seeds (the run tables below). That is about 34–47 h on the 6 GB laptop (4/4) and, at its measured speed-up of about 1.3×, about 26–37 h on the 4 GB laptop (2/2).
 
 **Check on the 4 GB laptop first.** The Hessian update peaks at 3.6 GB on the GPU, which may not fit in 4 GB. Before the 2/2 tuning, run one epoch with an update and look for an out-of-memory error:
 
@@ -401,13 +401,91 @@ Per method and bit width: about 14 tuning runs plus 4 fresh seeds. That is about
 
 If it does not fit, the 2/2 EWGS tuning can move to another machine: a tuning only compares one method's settings with each other. The 2/2 fresh seeds then need the same answer.
 
-**How to run** (from the repository root, detached as for the other runners):
-```
-.venv/bin/python -m piecewise_nonlinearity.tune all --method ewgs --bits 4/4     # then --method dsq
-.venv/bin/python -m piecewise_nonlinearity.tune status --method ewgs --bits 4/4
-.venv/bin/python -m piecewise_nonlinearity.fresh_seeds run --bits 4/4 --with ewgs dsq     # after both tunings
-.venv/bin/python -m piecewise_nonlinearity.fresh_seeds results --bits 4/4 --with ewgs dsq
-```
+### The runs, one by one
+
+**Why we tune.** The comparison is fair in two ways. First, every method uses the same quantizer and differs only in how it handles rounding. Second, every method gets the same tuning effort, so a weak result cannot be blamed on bad settings. The STE had 12 tuning runs per bit width, the staircase variants 12–16, and EWGS and DSQ get 11–15 each. As for every method, the settings are chosen on seed 0 by validation accuracy after re-estimation (no test set). The chosen setting then runs unchanged on seeds 1–4 and is scored on the test set.
+
+**What is tuned:**
+- step 1: the learning rate of the network weights (`--lr`);
+- step 2: the method's own settings (EWGS: how δ is set; DSQ: α).
+
+Everything else is the same for every method and not tuned: 120 epochs, Adam with the cosine, the lr for l and u 1e-5, weight decay 1e-4, batch size 256.
+
+**L** is the learning rate that wins step 1: the highest validation accuracy among 3e-4, 1e-3 and 3e-3, plus 1e-4 or 1e-2 if the best of the three is at the edge. Every run of step 2 uses L. `tune.py` reads it from the step-1 results; nobody sets it by hand.
+
+The list is the same at 2/2 and 4/4; each laptop runs it once at its own bit width. `tune.py` runs it in this order and skips what is already finished. The times are per run: measured on the 6 GB laptop at 4/4, and estimated at 1.3× faster for the 4 GB laptop at 2/2.
+
+**EWGS tuning, seed 0 (11–15 runs):**
+
+| # | Step | Learning rate | How δ is set | Runs? | Time (4/4 / 2/2) |
+|---|---|---|---|---|---|
+| 1 | 1 | 3e-4 | Hessian, every 10 epochs from epoch 11 (reference, the paper) | always | 100 / 77 min |
+| 2 | 1 | 1e-3 | reference | always | 100 / 77 |
+| 3 | 1 | 3e-3 | reference | always | 100 / 77 |
+| 4 | 1, edge | 1e-4 or 1e-2 | reference | only if the best of #1–3 is 3e-4 or 3e-3 | 100 / 77 |
+| 5–10 | 2 | L | fixed δ = 1e-5, 1e-4, 1e-3, 3e-3, 1e-2, 1e-1 (one run each, every layer, all 120 epochs) | always | 53 / 41 each |
+| 11 | 2 | L | Hessian with G = max (paper Table 4) | always | 100 / 77 |
+| 12 | 2 | L | Hessian, also before epoch 1 (decision 10, B) | always | 104 / 80 |
+| 13 | 2, edge | L | fixed δ = 1e-6 or 3e-1 | only if the best so far is δ = 1e-5 or 1e-1 | 53 / 41 |
+| 14–15 | 3 | the two step-1 rates next to L | the winner's δ setting | only if the winner is not the reference | 53–104 / 41–80 each |
+
+**DSQ tuning, seed 0 (11–15 runs):**
+
+| # | Step | Learning rate | α | Runs? | Time (4/4 / 2/2) |
+|---|---|---|---|---|---|
+| 1 | 1 | 3e-4 | starts at 0.2, learned at 1e-5 (reference) | always | 65 / 50 min |
+| 2 | 1 | 1e-3 | reference | always | 65 / 50 |
+| 3 | 1 | 3e-3 | reference | always | 65 / 50 |
+| 4 | 1, edge | 1e-4 or 1e-2 | reference | only if the best of #1–3 is 3e-4 or 3e-3 | 65 / 50 |
+| 5–7 | 2 | L | starts at 0.1, 0.3 or 0.4, learned at 1e-5 | always | 65 / 50 each |
+| 8–11 | 2 | L | fixed at 0.1, 0.2, 0.3 or 0.4 | always | 65 / 50 each |
+| 12 | 2 | L | starts at 0.2, learned at 1e-4 | always | 65 / 50 |
+| 13 | 2, edge | L | 0.05, in the winner's mode (learned or fixed) | only if the best so far has α = 0.1 | 65 / 50 |
+| 14–15 | 3 | the two step-1 rates next to L | the winner's α setting | only if the winner is not the reference | 65 / 50 each |
+
+In both tables the reference at L is one of #1–4, so step 2 does not run it again. A winner of step 3 at the edge of the learning-rate grid gets one more rate (1e-4 or 1e-2), unless step 1 already extended it.
+
+**Fresh seeds, after both tunings (8 runs):** the chosen EWGS setting and the chosen DSQ setting, each on seeds 1, 2, 3 and 4, with the test set. EWGS takes 53–104 / 41–80 min per run, DSQ 65 / 50.
+
+**Totals per laptop:**
+
+| | Runs | 6 GB laptop (4/4) | 4 GB laptop (2/2) |
+|---|---:|---:|---:|
+| EWGS tuning | 11–15 | 14–20 h | 11–15 h |
+| DSQ tuning | 11–15 | 12–16 h | 9–13 h |
+| Fresh seeds, EWGS + DSQ | 8 | 8–11 h | 6–9 h |
+| **Total** | **30–38** | **about 34–47 h** | **about 26–37 h** |
+
+### How to run
+
+From the repository root, after `git pull`, on the laptop of the bit width: 2/2 on the 4 GB laptop, 4/4 on the 6 GB laptop. The steps are shown for 2/2; on the 6 GB laptop use `--bits 4/4` and skip step 1.
+
+1. **Memory check** (4 GB laptop only): the one-epoch command above. If it fails with an out-of-memory error, stop and tell the team before tuning EWGS.
+2. **EWGS tuning,** detached so that closing the terminal does not stop it:
+   ```
+   setsid nohup .venv/bin/python -m piecewise_nonlinearity.tune all --method ewgs --bits 2/2 > /dev/null 2>&1 < /dev/null &
+   ```
+3. **DSQ tuning,** only after the EWGS tuning has finished. `tune.py` does not check this itself, and two runs at once would slow both down and change their measured times. Check first with `tune status --method ewgs --bits 2/2` (it should print the chosen setting) and `pgrep -af train_qat` (it should print nothing):
+   ```
+   setsid nohup .venv/bin/python -m piecewise_nonlinearity.tune all --method dsq --bits 2/2 > /dev/null 2>&1 < /dev/null &
+   ```
+4. **Fresh seeds,** once both selection files exist (`results/qat/tune/selection_ewgs_w2a2.json` and `selection_dsq_w2a2.json`):
+   ```
+   setsid nohup .venv/bin/python -m piecewise_nonlinearity.fresh_seeds run --bits 2/2 --with ewgs dsq > /dev/null 2>&1 < /dev/null &
+   ```
+5. **The comparison:**
+   ```
+   .venv/bin/python -m piecewise_nonlinearity.fresh_seeds results --bits 2/2 --with ewgs dsq
+   ```
+
+**While it runs:**
+- **Progress:**
+  - `tune status --method ewgs --bits 2/2` shows the finished runs and the next one;
+  - `fresh_seeds status --bits 2/2 --with ewgs dsq` does the same for the fresh seeds;
+  - the log is `results/raw/qat/tune.log` (fresh seeds: `results/raw/qat/main.log`).
+- **Stop** after the current run with `touch piecewise_nonlinearity/results/raw/qat/STOP`. For the fresh seeds the file is `.../raw/qat/main/STOP`.
+- **Resume** by starting the same command again: finished runs are skipped, and an interrupted run continues from its last checkpoint (every 10 epochs).
+- **Commit** `results/qat/tune/` (the run files and the two selection files) and, at the end, `results/qat/main/`, so that both laptops see each other's results.
 
 ## Compute budget
 
