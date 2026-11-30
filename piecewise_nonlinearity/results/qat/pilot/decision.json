@@ -24,8 +24,8 @@
   {
    "name": "ste_w2a2_lr1e-3_lrq1e-5_wd1e-4_e30_s0",
    "lr": 0.001,
-   "settings": {},
    "step": "pilot, 30 epochs",
+   "settings": {},
    "score": 89.26,
    "val_acc_reest": 89.26,
    "val_acc": 88.84,
@@ -37,11 +37,11 @@
   {
    "name": "piecewise_w2a2_lr1e-3_lrq1e-5_wd1e-4_a2b2-exact-r0.5_e30_s0",
    "lr": 0.001,
+   "step": "pilot, 30 epochs",
    "settings": {
     "alpha_end": 2.0,
     "beta": 2.0
    },
-   "step": "pilot, 30 epochs",
    "score": 80.88,
    "val_acc_reest": 80.88,
    "val_acc": 67.46,
@@ -53,8 +53,8 @@
   {
    "name": "ste_w2a2_lr1e-3_lrq1e-5_wd1e-4_e60_s0",
    "lr": 0.001,
-   "settings": {},
    "step": "pilot, 60 epochs",
+   "settings": {},
    "score": 89.48,
    "val_acc_reest": 89.48,
    "val_acc": 89.22,
@@ -66,11 +66,11 @@
   {
    "name": "piecewise_w2a2_lr1e-3_lrq1e-5_wd1e-4_a2b2-exact-r0.5_e60_s0",
    "lr": 0.001,
+   "step": "pilot, 60 epochs",
    "settings": {
     "alpha_end": 2.0,
     "beta": 2.0
    },
-   "step": "pilot, 60 epochs",
    "score": 82.8,
    "val_acc_reest": 82.8,
    "val_acc": 72.04,
@@ -82,8 +82,8 @@
   {
    "name": "ste_w2a2_lr1e-3_lrq1e-5_wd1e-4_e120_s0",
    "lr": 0.001,
-   "settings": {},
    "step": "pilot, 120 epochs",
+   "settings": {},
    "score": 90.56,
    "val_acc_reest": 90.56,
    "val_acc": 89.94,
@@ -95,11 +95,11 @@
   {
    "name": "piecewise_w2a2_lr1e-3_lrq1e-5_wd1e-4_a2b2-exact-r0.5_e120_s0",
    "lr": 0.001,
+   "step": "pilot, 120 epochs",
    "settings": {
     "alpha_end": 2.0,
     "beta": 2.0
    },
-   "step": "pilot, 120 epochs",
    "score": 82.22,
    "val_acc_reest": 82.22,
    "val_acc": 74.56,
