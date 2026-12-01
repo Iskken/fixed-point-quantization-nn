@@ -1,0 +1,226 @@
+{
+ "method": "ewgs",
+ "bits": "2/2",
+ "epochs": 120,
+ "seed": 0,
+ "chosen": {
+  "lr": 0.003,
+  "delta": 0.0001
+ },
+ "chosen_run": "ewgs_w2a2_lr3e-3_lrq1e-5_wd1e-4_delta1e-4_e120_s0",
+ "chosen_val_acc_reest": 91.12,
+ "n_runs": 14,
+ "runs": [
+  {
+   "name": "ewgs_w2a2_lr3e-4_lrq1e-5_wd1e-4_hess_e120_s0",
+   "lr": 0.0003,
+   "step": "step 1: learning rate",
+   "settings": {
+    "hessian_g": "3std"
+   },
+   "score": 90.14,
+   "val_acc_reest": 90.14,
+   "val_acc": 88.88,
+   "val_acc_soft": null,
+   "failed": false,
+   "failure": null,
+   "minutes": 26.01
+  },
+  {
+   "name": "ewgs_w2a2_lr1e-3_lrq1e-5_wd1e-4_hess_e120_s0",
+   "lr": 0.001,
+   "step": "step 1: learning rate",
+   "settings": {
+    "hessian_g": "3std"
+   },
+   "score": 89.74,
+   "val_acc_reest": 89.74,
+   "val_acc": 89.64,
+   "val_acc_soft": null,
+   "failed": false,
+   "failure": null,
+   "minutes": 26.21
+  },
+  {
+   "name": "ewgs_w2a2_lr3e-3_lrq1e-5_wd1e-4_hess_e120_s0",
+   "lr": 0.003,
+   "step": "step 1: learning rate",
+   "settings": {
+    "hessian_g": "3std"
+   },
+   "score": 90.2,
+   "val_acc_reest": 90.2,
+   "val_acc": 90.78,
+   "val_acc_soft": null,
+   "failed": false,
+   "failure": null,
+   "minutes": 25.79
+  },
+  {
+   "name": "ewgs_w2a2_lr1e-2_lrq1e-5_wd1e-4_hess_e120_s0",
+   "lr": 0.01,
+   "step": "edge: learning rate",
+   "settings": {
+    "hessian_g": "3std"
+   },
+   "score": 89.66,
+   "val_acc_reest": 89.66,
+   "val_acc": 89.86,
+   "val_acc_soft": null,
+   "failed": false,
+   "failure": null,
+   "minutes": 25.72
+  },
+  {
+   "name": "ewgs_w2a2_lr3e-3_lrq1e-5_wd1e-4_delta1e-5_e120_s0",
+   "lr": 0.003,
+   "step": "step 2: own settings",
+   "settings": {
+    "delta": 1e-05
+   },
+   "score": 90.6,
+   "val_acc_reest": 90.6,
+   "val_acc": 90.92,
+   "val_acc_soft": null,
+   "failed": false,
+   "failure": null,
+   "minutes": 16.15
+  },
+  {
+   "name": "ewgs_w2a2_lr3e-3_lrq1e-5_wd1e-4_delta1e-4_e120_s0",
+   "lr": 0.003,
+   "step": "step 2: own settings",
+   "settings": {
+    "delta": 0.0001
+   },
+   "score": 91.12,
+   "val_acc_reest": 91.12,
+   "val_acc": 90.8,
+   "val_acc_soft": null,
+   "failed": false,
+   "failure": null,
+   "minutes": 16.15
+  },
+  {
+   "name": "ewgs_w2a2_lr3e-3_lrq1e-5_wd1e-4_delta1e-3_e120_s0",
+   "lr": 0.003,
+   "step": "step 2: own settings",
+   "settings": {
+    "delta": 0.001
+   },
+   "score": 90.42,
+   "val_acc_reest": 90.42,
+   "val_acc": 90.9,
+   "val_acc_soft": null,
+   "failed": false,
+   "failure": null,
+   "minutes": 16.16
+  },
+  {
+   "name": "ewgs_w2a2_lr3e-3_lrq1e-5_wd1e-4_delta3e-3_e120_s0",
+   "lr": 0.003,
+   "step": "step 2: own settings",
+   "settings": {
+    "delta": 0.003
+   },
+   "score": 90.34,
+   "val_acc_reest": 90.34,
+   "val_acc": 91.1,
+   "val_acc_soft": null,
+   "failed": false,
+   "failure": null,
+   "minutes": 16.18
+  },
+  {
+   "name": "ewgs_w2a2_lr3e-3_lrq1e-5_wd1e-4_delta1e-2_e120_s0",
+   "lr": 0.003,
+   "step": "step 2: own settings",
+   "settings": {
+    "delta": 0.01
+   },
+   "score": 90.26,
+   "val_acc_reest": 90.26,
+   "val_acc": 90.74,
+   "val_acc_soft": null,
+   "failed": false,
+   "failure": null,
+   "minutes": 16.14
+  },
+  {
+   "name": "ewgs_w2a2_lr3e-3_lrq1e-5_wd1e-4_delta0.1_e120_s0",
+   "lr": 0.003,
+   "step": "step 2: own settings",
+   "settings": {
+    "delta": 0.1
+   },
+   "score": 90.22,
+   "val_acc_reest": 90.22,
+   "val_acc": 90.44,
+   "val_acc_soft": null,
+   "failed": false,
+   "failure": null,
+   "minutes": 16.14
+  },
+  {
+   "name": "ewgs_w2a2_lr3e-3_lrq1e-5_wd1e-4_hess-max_e120_s0",
+   "lr": 0.003,
+   "step": "step 2: own settings",
+   "settings": {
+    "hessian_g": "max"
+   },
+   "score": 90.2,
+   "val_acc_reest": 90.2,
+   "val_acc": 90.28,
+   "val_acc_soft": null,
+   "failed": false,
+   "failure": null,
+   "minutes": 25.62
+  },
+  {
+   "name": "ewgs_w2a2_lr3e-3_lrq1e-5_wd1e-4_hess-at0_e120_s0",
+   "lr": 0.003,
+   "step": "step 2: own settings",
+   "settings": {
+    "hessian_g": "3std",
+    "hessian_at_start": "yes"
+   },
+   "score": 90.44,
+   "val_acc_reest": 90.44,
+   "val_acc": 90.46,
+   "val_acc_soft": null,
+   "failed": false,
+   "failure": null,
+   "minutes": 26.9
+  },
+  {
+   "name": "ewgs_w2a2_lr1e-3_lrq1e-5_wd1e-4_delta1e-4_e120_s0",
+   "lr": 0.001,
+   "step": "step 3: learning-rate re-check",
+   "settings": {
+    "delta": 0.0001
+   },
+   "score": 90.16,
+   "val_acc_reest": 90.16,
+   "val_acc": 90.38,
+   "val_acc_soft": null,
+   "failed": false,
+   "failure": null,
+   "minutes": 16.13
+  },
+  {
+   "name": "ewgs_w2a2_lr1e-2_lrq1e-5_wd1e-4_delta1e-4_e120_s0",
+   "lr": 0.01,
+   "step": "step 3: learning-rate re-check",
+   "settings": {
+    "delta": 0.0001
+   },
+   "score": 90.0,
+   "val_acc_reest": 90.0,
+   "val_acc": 89.98,
+   "val_acc_soft": null,
+   "failed": false,
+   "failure": null,
+   "minutes": 16.17
+  }
+ ]
+}
