@@ -1,0 +1,217 @@
+{
+ "method": "dsq",
+ "bits": "4/4",
+ "epochs": 120,
+ "seed": 0,
+ "chosen": {
+  "lr": 0.0003,
+  "dsq_alpha": 0.2,
+  "dsq_alpha_mode": "learned",
+  "lr_alpha": 1e-05
+ },
+ "chosen_run": "dsq_w4a4_lr3e-4_lrq1e-5_wd1e-4_alpha0.2-learned-lra1e-5_e120_s0",
+ "chosen_val_acc_reest": 91.88,
+ "n_runs": 12,
+ "runs": [
+  {
+   "name": "dsq_w4a4_lr3e-4_lrq1e-5_wd1e-4_alpha0.2-learned-lra1e-5_e120_s0",
+   "lr": 0.0003,
+   "step": "step 1: learning rate",
+   "settings": {
+    "dsq_alpha": 0.2,
+    "dsq_alpha_mode": "learned",
+    "lr_alpha": 1e-05
+   },
+   "score": 91.88,
+   "val_acc_reest": 91.88,
+   "val_acc": 91.76,
+   "val_acc_soft": null,
+   "failed": false,
+   "failure": null,
+   "minutes": 66.87
+  },
+  {
+   "name": "dsq_w4a4_lr1e-3_lrq1e-5_wd1e-4_alpha0.2-learned-lra1e-5_e120_s0",
+   "lr": 0.001,
+   "step": "step 1: learning rate",
+   "settings": {
+    "dsq_alpha": 0.2,
+    "dsq_alpha_mode": "learned",
+    "lr_alpha": 1e-05
+   },
+   "score": 91.1,
+   "val_acc_reest": 91.1,
+   "val_acc": 90.98,
+   "val_acc_soft": null,
+   "failed": false,
+   "failure": null,
+   "minutes": 67.26
+  },
+  {
+   "name": "dsq_w4a4_lr3e-3_lrq1e-5_wd1e-4_alpha0.2-learned-lra1e-5_e120_s0",
+   "lr": 0.003,
+   "step": "step 1: learning rate",
+   "settings": {
+    "dsq_alpha": 0.2,
+    "dsq_alpha_mode": "learned",
+    "lr_alpha": 1e-05
+   },
+   "score": 91.28,
+   "val_acc_reest": 91.28,
+   "val_acc": 91.44,
+   "val_acc_soft": null,
+   "failed": false,
+   "failure": null,
+   "minutes": 66.98
+  },
+  {
+   "name": "dsq_w4a4_lr1e-4_lrq1e-5_wd1e-4_alpha0.2-learned-lra1e-5_e120_s0",
+   "lr": 0.0001,
+   "step": "edge: learning rate",
+   "settings": {
+    "dsq_alpha": 0.2,
+    "dsq_alpha_mode": "learned",
+    "lr_alpha": 1e-05
+   },
+   "score": 91.38,
+   "val_acc_reest": 91.38,
+   "val_acc": 91.44,
+   "val_acc_soft": null,
+   "failed": false,
+   "failure": null,
+   "minutes": 66.91
+  },
+  {
+   "name": "dsq_w4a4_lr3e-4_lrq1e-5_wd1e-4_alpha0.1-learned-lra1e-5_e120_s0",
+   "lr": 0.0003,
+   "step": "step 2: own settings",
+   "settings": {
+    "dsq_alpha": 0.1,
+    "dsq_alpha_mode": "learned",
+    "lr_alpha": 1e-05
+   },
+   "score": 91.48,
+   "val_acc_reest": 91.48,
+   "val_acc": 91.5,
+   "val_acc_soft": null,
+   "failed": false,
+   "failure": null,
+   "minutes": 67.23
+  },
+  {
+   "name": "dsq_w4a4_lr3e-4_lrq1e-5_wd1e-4_alpha0.3-learned-lra1e-5_e120_s0",
+   "lr": 0.0003,
+   "step": "step 2: own settings",
+   "settings": {
+    "dsq_alpha": 0.3,
+    "dsq_alpha_mode": "learned",
+    "lr_alpha": 1e-05
+   },
+   "score": 91.72,
+   "val_acc_reest": 91.72,
+   "val_acc": 91.46,
+   "val_acc_soft": null,
+   "failed": false,
+   "failure": null,
+   "minutes": 66.91
+  },
+  {
+   "name": "dsq_w4a4_lr3e-4_lrq1e-5_wd1e-4_alpha0.4-learned-lra1e-5_e120_s0",
+   "lr": 0.0003,
+   "step": "step 2: own settings",
+   "settings": {
+    "dsq_alpha": 0.4,
+    "dsq_alpha_mode": "learned",
+    "lr_alpha": 1e-05
+   },
+   "score": 91.16,
+   "val_acc_reest": 91.16,
+   "val_acc": 91.36,
+   "val_acc_soft": null,
+   "failed": false,
+   "failure": null,
+   "minutes": 66.88
+  },
+  {
+   "name": "dsq_w4a4_lr3e-4_lrq1e-5_wd1e-4_alpha0.1-fixed_e120_s0",
+   "lr": 0.0003,
+   "step": "step 2: own settings",
+   "settings": {
+    "dsq_alpha": 0.1,
+    "dsq_alpha_mode": "fixed"
+   },
+   "score": 91.48,
+   "val_acc_reest": 91.48,
+   "val_acc": 91.34,
+   "val_acc_soft": null,
+   "failed": false,
+   "failure": null,
+   "minutes": 58.0
+  },
+  {
+   "name": "dsq_w4a4_lr3e-4_lrq1e-5_wd1e-4_alpha0.2-fixed_e120_s0",
+   "lr": 0.0003,
+   "step": "step 2: own settings",
+   "settings": {
+    "dsq_alpha": 0.2,
+    "dsq_alpha_mode": "fixed"
+   },
+   "score": 91.52,
+   "val_acc_reest": 91.52,
+   "val_acc": 91.24,
+   "val_acc_soft": null,
+   "failed": false,
+   "failure": null,
+   "minutes": 58.03
+  },
+  {
+   "name": "dsq_w4a4_lr3e-4_lrq1e-5_wd1e-4_alpha0.3-fixed_e120_s0",
+   "lr": 0.0003,
+   "step": "step 2: own settings",
+   "settings": {
+    "dsq_alpha": 0.3,
+    "dsq_alpha_mode": "fixed"
+   },
+   "score": 90.9,
+   "val_acc_reest": 90.9,
+   "val_acc": 90.7,
+   "val_acc_soft": null,
+   "failed": false,
+   "failure": null,
+   "minutes": 58.0
+  },
+  {
+   "name": "dsq_w4a4_lr3e-4_lrq1e-5_wd1e-4_alpha0.4-fixed_e120_s0",
+   "lr": 0.0003,
+   "step": "step 2: own settings",
+   "settings": {
+    "dsq_alpha": 0.4,
+    "dsq_alpha_mode": "fixed"
+   },
+   "score": 91.54,
+   "val_acc_reest": 91.54,
+   "val_acc": 91.68,
+   "val_acc_soft": null,
+   "failed": false,
+   "failure": null,
+   "minutes": 58.32
+  },
+  {
+   "name": "dsq_w4a4_lr3e-4_lrq1e-5_wd1e-4_alpha0.2-learned-lra1e-4_e120_s0",
+   "lr": 0.0003,
+   "step": "step 2: own settings",
+   "settings": {
+    "dsq_alpha": 0.2,
+    "dsq_alpha_mode": "learned",
+    "lr_alpha": 0.0001
+   },
+   "score": 91.46,
+   "val_acc_reest": 91.46,
+   "val_acc": 90.96,
+   "val_acc_soft": null,
+   "failed": false,
+   "failure": null,
+   "minutes": 66.87
+  }
+ ]
+}
