@@ -1,0 +1,483 @@
+{
+ "bits": "2/2",
+ "epochs": 120,
+ "seeds": [
+  1,
+  2,
+  3,
+  4
+ ],
+ "metric": "test accuracy after the last epoch, exact rounding, after BatchNorm re-estimation (PLAN.md, change 5)",
+ "win_rule": "higher mean, paired t-test p < 0.025 (two-sided), higher on at least 3 of 4 seeds (PLAN.md, change 5)",
+ "complete": true,
+ "rows": [
+  {
+   "row": "float model",
+   "kind": "float",
+   "block": null,
+   "lr": null,
+   "settings": null,
+   "control_for": null,
+   "per_seed": {
+    "1": {
+     "test": 91.16,
+     "test_plain": null,
+     "val": 91.64,
+     "failed": false,
+     "failure": null,
+     "minutes": 54.6589
+    },
+    "2": {
+     "test": 91.23,
+     "test_plain": null,
+     "val": 91.86,
+     "failed": false,
+     "failure": null,
+     "minutes": 54.9033
+    },
+    "3": {
+     "test": 91.09,
+     "test_plain": null,
+     "val": 91.86,
+     "failed": false,
+     "failure": null,
+     "minutes": 55.0447
+    },
+    "4": {
+     "test": 91.02,
+     "test_plain": null,
+     "val": 91.62,
+     "failed": false,
+     "failure": null,
+     "minutes": 55.2575
+    }
+   },
+   "mean": 91.125,
+   "std": 0.0904,
+   "mean_without_reestimation": null,
+   "std_without_reestimation": null
+  },
+  {
+   "row": "STE",
+   "kind": "main",
+   "block": "ste",
+   "lr": 0.003,
+   "settings": {
+    "lr_q": 1e-05,
+    "weight_decay": 0.0001
+   },
+   "control_for": null,
+   "per_seed": {
+    "1": {
+     "test": 89.69,
+     "test_plain": 89.75,
+     "val": 90.56,
+     "failed": false,
+     "failure": null,
+     "minutes": 34.81
+    },
+    "2": {
+     "test": 89.81,
+     "test_plain": 90.07,
+     "val": 90.8,
+     "failed": false,
+     "failure": null,
+     "minutes": 34.67
+    },
+    "3": {
+     "test": 90.44,
+     "test_plain": 90.1,
+     "val": 90.96,
+     "failed": false,
+     "failure": null,
+     "minutes": 34.66
+    },
+    "4": {
+     "test": 90.19,
+     "test_plain": 90.36,
+     "val": 90.9,
+     "failed": false,
+     "failure": null,
+     "minutes": 34.66
+    }
+   },
+   "mean": 90.0325,
+   "std": 0.3453,
+   "mean_without_reestimation": 90.07,
+   "std_without_reestimation": 0.2499
+  },
+  {
+   "row": "staircase, slope-1 backward",
+   "kind": "main",
+   "block": "piecewise-slope1",
+   "lr": 0.01,
+   "settings": {
+    "alpha_end": 10.0,
+    "beta": 2.0,
+    "backward": "ste"
+   },
+   "control_for": null,
+   "per_seed": {
+    "1": {
+     "test": 89.52,
+     "test_plain": 87.13,
+     "val": 89.8,
+     "failed": false,
+     "failure": null,
+     "minutes": 49.63
+    },
+    "2": {
+     "test": 89.24,
+     "test_plain": 84.92,
+     "val": 89.8,
+     "failed": false,
+     "failure": null,
+     "minutes": 49.41
+    },
+    "3": {
+     "test": 89.1,
+     "test_plain": 35.98,
+     "val": 90.14,
+     "failed": false,
+     "failure": null,
+     "minutes": 49.43
+    },
+    "4": {
+     "test": 89.13,
+     "test_plain": 84.66,
+     "val": 90.26,
+     "failed": false,
+     "failure": null,
+     "minutes": 49.42
+    }
+   },
+   "mean": 89.2475,
+   "std": 0.1914,
+   "mean_without_reestimation": 73.1725,
+   "std_without_reestimation": 24.8198
+  },
+  {
+   "row": "staircase, exact backward, lr / alpha^2",
+   "kind": "main",
+   "block": "piecewise-lrpow2",
+   "lr": 0.003,
+   "settings": {
+    "alpha_end": 3.0,
+    "beta": 3.0,
+    "lr_alpha_power": 2.0
+   },
+   "control_for": null,
+   "per_seed": {
+    "1": {
+     "test": 83.28,
+     "test_plain": 77.69,
+     "val": 83.76,
+     "failed": false,
+     "failure": null,
+     "minutes": 52.94
+    },
+    "2": {
+     "test": 83.6,
+     "test_plain": 79.0,
+     "val": 84.48,
+     "failed": false,
+     "failure": null,
+     "minutes": 52.9
+    },
+    "3": {
+     "test": 83.17,
+     "test_plain": 79.17,
+     "val": 83.74,
+     "failed": false,
+     "failure": null,
+     "minutes": 52.92
+    },
+    "4": {
+     "test": 83.06,
+     "test_plain": 76.81,
+     "val": 84.14,
+     "failed": false,
+     "failure": null,
+     "minutes": 52.93
+    }
+   },
+   "mean": 83.2775,
+   "std": 0.233,
+   "mean_without_reestimation": 78.1675,
+   "std_without_reestimation": 1.1208
+  },
+  {
+   "row": "DSQ",
+   "kind": "main",
+   "block": "dsq",
+   "lr": 0.003,
+   "settings": {
+    "dsq_alpha": 0.3,
+    "dsq_alpha_mode": "fixed"
+   },
+   "control_for": null,
+   "per_seed": {
+    "1": {
+     "test": 89.93,
+     "test_plain": 89.57,
+     "val": 90.6,
+     "failed": false,
+     "failure": null,
+     "minutes": 43.19
+    },
+    "2": {
+     "test": 90.0,
+     "test_plain": 89.96,
+     "val": 90.7,
+     "failed": false,
+     "failure": null,
+     "minutes": 43.32
+    },
+    "3": {
+     "test": 89.79,
+     "test_plain": 89.94,
+     "val": 90.58,
+     "failed": false,
+     "failure": null,
+     "minutes": 43.1
+    },
+    "4": {
+     "test": 89.77,
+     "test_plain": 89.67,
+     "val": 90.82,
+     "failed": false,
+     "failure": null,
+     "minutes": 43.11
+    }
+   },
+   "mean": 89.8725,
+   "std": 0.1109,
+   "mean_without_reestimation": 89.785,
+   "std_without_reestimation": 0.195
+  },
+  {
+   "row": "STE at lr 1e-2 (control)",
+   "kind": "control",
+   "block": "ste",
+   "lr": 0.01,
+   "settings": {
+    "lr_q": 1e-05,
+    "weight_decay": 0.0001
+   },
+   "control_for": [
+    "staircase, slope-1 backward"
+   ],
+   "per_seed": {
+    "1": {
+     "test": 90.22,
+     "test_plain": 89.96,
+     "val": 90.96,
+     "failed": false,
+     "failure": null,
+     "minutes": 34.65
+    },
+    "2": {
+     "test": 89.86,
+     "test_plain": 89.5,
+     "val": 90.56,
+     "failed": false,
+     "failure": null,
+     "minutes": 34.71
+    },
+    "3": {
+     "test": 90.06,
+     "test_plain": 90.07,
+     "val": 91.14,
+     "failed": false,
+     "failure": null,
+     "minutes": 34.74
+    },
+    "4": {
+     "test": 90.31,
+     "test_plain": 90.07,
+     "val": 90.78,
+     "failed": false,
+     "failure": null,
+     "minutes": 34.63
+    }
+   },
+   "mean": 90.1125,
+   "std": 0.1975,
+   "mean_without_reestimation": 89.9,
+   "std_without_reestimation": 0.2717
+  }
+ ],
+ "comparisons": [
+  {
+   "a": "staircase, slope-1 backward",
+   "b": "STE",
+   "kind": "against the STE",
+   "seeds": [
+    1,
+    2,
+    3,
+    4
+   ],
+   "n": 4,
+   "differences": [
+    -0.17,
+    -0.57,
+    -1.34,
+    -1.06
+   ],
+   "mean": -0.785,
+   "std": 0.519,
+   "t": -3.025,
+   "df": 3,
+   "p": 0.0565,
+   "higher_on": 0,
+   "lower_on": 4,
+   "win_rule_met": false,
+   "swapped_rule_met": false,
+   "verdict": "tie"
+  },
+  {
+   "a": "staircase, exact backward, lr / alpha^2",
+   "b": "STE",
+   "kind": "against the STE",
+   "seeds": [
+    1,
+    2,
+    3,
+    4
+   ],
+   "n": 4,
+   "differences": [
+    -6.41,
+    -6.21,
+    -7.27,
+    -7.13
+   ],
+   "mean": -6.755,
+   "std": 0.5234,
+   "t": -25.8111,
+   "df": 3,
+   "p": 0.0001,
+   "higher_on": 0,
+   "lower_on": 4,
+   "win_rule_met": false,
+   "swapped_rule_met": true,
+   "verdict": "loss (the same rule with the roles swapped)"
+  },
+  {
+   "a": "DSQ",
+   "b": "STE",
+   "kind": "against the STE",
+   "seeds": [
+    1,
+    2,
+    3,
+    4
+   ],
+   "n": 4,
+   "differences": [
+    0.24,
+    0.19,
+    -0.65,
+    -0.42
+   ],
+   "mean": -0.16,
+   "std": 0.4435,
+   "t": -0.7215,
+   "df": 3,
+   "p": 0.5228,
+   "higher_on": 2,
+   "lower_on": 2,
+   "win_rule_met": false,
+   "swapped_rule_met": false,
+   "verdict": "tie"
+  },
+  {
+   "a": "staircase, slope-1 backward",
+   "b": "STE at lr 1e-2 (control)",
+   "kind": "the same learning rate (control)",
+   "seeds": [
+    1,
+    2,
+    3,
+    4
+   ],
+   "n": 4,
+   "differences": [
+    -0.7,
+    -0.62,
+    -0.96,
+    -1.18
+   ],
+   "mean": -0.865,
+   "std": 0.2553,
+   "t": -6.7769,
+   "df": 3,
+   "p": 0.0066,
+   "higher_on": 0,
+   "lower_on": 4,
+   "win_rule_met": false,
+   "swapped_rule_met": true,
+   "verdict": "loss (the same rule with the roles swapped)"
+  },
+  {
+   "a": "staircase, slope-1 backward",
+   "b": "DSQ",
+   "kind": "against DSQ (p < 0.0083)",
+   "threshold": 0.008333333333333333,
+   "seeds": [
+    1,
+    2,
+    3,
+    4
+   ],
+   "n": 4,
+   "differences": [
+    -0.41,
+    -0.76,
+    -0.69,
+    -0.64
+   ],
+   "mean": -0.625,
+   "std": 0.1515,
+   "t": -8.2482,
+   "df": 3,
+   "p": 0.0037,
+   "higher_on": 0,
+   "lower_on": 4,
+   "win_rule_met": false,
+   "swapped_rule_met": true,
+   "verdict": "loss (the same rule with the roles swapped)"
+  },
+  {
+   "a": "staircase, exact backward, lr / alpha^2",
+   "b": "DSQ",
+   "kind": "against DSQ (p < 0.0083)",
+   "threshold": 0.008333333333333333,
+   "seeds": [
+    1,
+    2,
+    3,
+    4
+   ],
+   "n": 4,
+   "differences": [
+    -6.65,
+    -6.4,
+    -6.62,
+    -6.71
+   ],
+   "mean": -6.595,
+   "std": 0.1353,
+   "t": -97.5033,
+   "df": 3,
+   "p": 0.0,
+   "higher_on": 0,
+   "lower_on": 4,
+   "win_rule_met": false,
+   "swapped_rule_met": true,
+   "verdict": "loss (the same rule with the roles swapped)"
+  }
+ ],
+ "written": "2026-12-01 19:15:29"
+}
