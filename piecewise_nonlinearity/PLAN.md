@@ -323,6 +323,19 @@ B1 alone is not compared with the recipe: without the decay, the weights cannot 
 
 **Cost.** 11 staircase runs at about 67 min and 1 STE run at about 44 min on laptop B: about 13 h.
 
+**p = 2 at 4/4 (`run_lrpow2_4w4a.sh`, decided 2026-12-02, before the runs).**
+- **Why:** at 4/4 only p = 1 was tried (C1–C4). Those runs were queued on 2026-11-12, before the 2/2 schedule study showed p = 2 ahead of p = 1 (82.88 against 78.74). The 4/4 work then moved to the slope-1 backward, so p = 2 was never run at 4/4.
+- **Runs:** C1–C2 with p = 2 in place of p = 1, everything else identical: seed 0, 120 epochs, α_end 3, β 2, exact backward, cosine, lr 3e-4 and 1e-3. Group `explore`, so no test set. About 1.1 h each on laptop B.
+- **Compared with,** at the same lr (validation after re-estimation):
+  - p = 1: 90.60 and 89.34;
+  - no coupling: 89.66 and 88.40 (the latter failed);
+  - the best uncoupled run, lr 1e-4: 90.94.
+- **Decision rule:** p = 2 counts as promising at 4/4 only if a run beats 90.94 by more than 0.3, the single-run noise. If it does, the follow-up is a full 4/4 retuning with p = 2 (block `piecewise-lrpow2` at 4/4), as was done at 2/2. Otherwise the paper reports that p = 2 does not help at 4/4 either, and the 4/4 staircase is unchanged.
+- **Result (2026-12-03, neither run failed):**
+  - lr 3e-4: 90.88 (p = 1: 90.60);
+  - lr 1e-3: 90.70 (p = 1: 89.34, failed). This run was stopped during epoch 84 and resumed from its epoch-80 checkpoint. The repeated epochs differ by a few hundredths of a point, from GPU non-determinism.
+  - **Verdict:** p = 2 beats p = 1 at both rates but does not beat the best uncoupled run (90.94; it needed more than 91.24), so the 4/4 staircase is unchanged.
+
 ## Layer-by-layer staircase training (added 2026-11-21)
 
 **Status: a new method suggested by the supervisors after the fresh seeds at 2/2 (Experiment 6). Not part of the pre-registered comparison.** Implemented in `train_layerwise.py`; diagram in `reports/figures/layerwise_staircase_method.png`, confirmed by the supervisors as generally correct.
