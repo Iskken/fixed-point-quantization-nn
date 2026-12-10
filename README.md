@@ -6,6 +6,10 @@ This project studies the robustness of neural networks to fixed-point quantizati
 
 Understand how quantization affects model performance and develop training methods that improve robustness.
 
+## Theses based on this repository
+
+- *Post-training quantization in resource efficient neural networks* (BSc thesis, 2026): [THESIS_PTQ.md](THESIS_PTQ.md) maps every figure and table of the thesis to the script and result file behind it.
+
 ## Initial Experiments
 
 - Synthetic regression datasets
@@ -17,7 +21,8 @@ Understand how quantization affects model performance and develop training metho
 src/ – core implementation  
 experiments/ – experiment scripts  
 notebooks/ – exploratory experiments  
-results/ – plots and experiment outputs
+results/ – plots and experiment outputs  
+piecewise_nonlinearity/ – ResNet-20 on CIFAR-10 (see its own README)
 
 ## Authors
 
