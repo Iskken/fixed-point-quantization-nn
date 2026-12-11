@@ -25,6 +25,7 @@ python -m experiments.cnn_image_classification.run_cnn_multiseed
 - Chapter 7 uses ResNet-20 on CIFAR-10 from `piecewise_nonlinearity/`. A GPU is recommended.
 - The trained floating-point models are committed, so the post-training scripts run without retraining: `results/complex_model/complex_mlp_float.npz`, `results/cnn_image_classification/{mnist,svhn}_cnn_float.pt` and `piecewise_nonlinearity/pretrained/`.
 - The scripts fix their random seeds. Most of them save their figures and a JSON file with all numbers to the matching folder in `results/`. The early scripts of Sections 4.1 and 4.2 print their numbers and show their figures instead; their PNG files in `results/` were saved from the figure window.
+- Figures 4.1, 4.2, 5.2 and 5.3 of the thesis are drawn by `python -m experiments.plot_thesis_figures` from the result files, in the style of Figures 4.3 and 5.1. It writes them to `results/thesis_figures/`. For Figures 4.1 and 4.2 it reads the values recorded from a rerun of their scripts (`results/thesis_figures/*_data.json`); `--capture` reruns them.
 
 ## Code map
 
@@ -49,11 +50,11 @@ Scripts are in `experiments/` and outputs in `results/` unless the path says oth
 | Thesis | Script | Output |
 |---|---|---|
 | Table 4.1 | `run_conditioning_vs_quantization.py` | printed, per seed |
-| Figure 4.1 | `run_egv_distribution.py` at commit `632a8be` (see the note below) | `quantization_sensitivity/Qu_Sensitivity_VS_Cond_ns.png` |
+| Figure 4.1 | `run_egv_distribution.py` at commit `632a8be` (see the note below); drawn by `plot_thesis_figures.py` | `thesis_figures/cond_sensitivity_data.json`, `thesis_figures/cond_sensitivity.png` (first version: `quantization_sensitivity/Qu_Sensitivity_VS_Cond_ns.png`) |
 | Eigenvalue scale (Section 4.1, text) | `run_cond_number_scale.py` | printed |
 | Section 3.4.2: width and learning rate of the sine network | `run_mlp_sine_experiment.py` | `sine_experiment/` |
 | Table 4.2 | `run_quantized_mlp_experiment.py`, with `total_bits` set to 8 and 16 (and fractional bits 5 and 7 added for the 8-bit column) | printed |
-| Figure 4.2 | `run_quantized_mlp_experiment.py` with `total_bits=8` | `sine_experiment/float_vs_quantized_NN.png` |
+| Figure 4.2 | `run_quantized_mlp_experiment.py` with `total_bits=8`; drawn by `plot_thesis_figures.py` | `thesis_figures/sine_quantized_data.json`, `thesis_figures/sine_quantized.png` |
 | Floating-point MLP (Section 3.4.3) | `run_complex_model_training.py` | `complex_model/` |
 | Figure 4.3 | `PTQ_techniques_on_complex_model/run_quantize_layers_at_once.py` | `PTQ_techniques_on_complex_model/quantize_all_at_once_mse_vs_fbits.png`, `quantize_all_at_once_results.json` |
 | Table 4.3, Figure 4.4 | `quantization_noise_budget/run_noise_budget.py` | `quantization_noise_budget/noise_budget_results.json`, `noise_budget_crossover.png` |
@@ -61,8 +62,8 @@ Scripts are in `experiments/` and outputs in `results/` unless the path says oth
 | Figure 4.6 | `quantization_noise_budget/run_noise_budget.py` | `quantization_noise_budget/noise_budget_per_layer.png` |
 
 Notes on two figures:
-- **Figure 4.1** was made by the first version of `run_egv_distribution.py` (commit `632a8be`: weights drawn from U(−2, 2), noise standard deviation 0.01). The script was changed later, and the current version gives different numbers. To reproduce the figure, run `git checkout 632a8be`, then `python -m experiments.run_egv_distribution`, then `git checkout main`. Only the first point (dimension 3, condition number 2) can differ slightly, because its eigenvalues are drawn before any seed is set.
-- **Figure 4.2** shows the 8-bit run. The committed script sets `total_bits=16`, which gives `sine_experiment/float_vs_quantized_NN_large_total_bits.png` and the 16-bit column of Table 4.2.
+- **Figure 4.1** was made by the first version of `run_egv_distribution.py` (commit `632a8be`: weights drawn from U(−2, 2), noise standard deviation 0.01). The script was changed later, and the current version gives different numbers. `python -m experiments.plot_thesis_figures --capture` reruns that version in a temporary worktree and records the plotted values. Only the first point (dimension 3, condition number 2) can differ slightly between runs, because its eigenvalues are drawn before any seed is set.
+- **Figure 4.2** shows the 8-bit run. The committed script sets `total_bits=16`, which gives `sine_experiment/float_vs_quantized_NN_large_total_bits.png` and the 16-bit column of Table 4.2. The 8/2 curve of the earlier `sine_experiment/float_vs_quantized_NN.png` does not come out of the committed code; the redrawn figure shows what the committed code gives, whose test MSE (0.135) is the one in Table 4.2.
 
 ### Chapter 5: Layer-by-layer post-training quantization (MLP)
 
@@ -73,7 +74,7 @@ All scripts are in `experiments/PTQ_techniques_on_complex_model/`, and all outpu
 | Figure 5.1, Table 5.1 | `run_quantize_layer_by_layer_no_finetune.py`, `run_quantize_layer_by_layer.py` | `quantize_layer_by_layer_no_finetune_vs_finetune.png`, `quantize_layer_by_layer_no_finetune_results.json`, `quantize_layer_by_layer_results.json` |
 | Table 5.2 | `run_quantize_layer_by_layer.py` | `quantize_layer_by_layer_results.json` |
 | Section 5.3 (learning rates on the reference seed) | `run_torch_quantized_activation_finetune.py`, `run_finetune_lr_scan.py` | `torch_layerwise_comparison.json`, `finetune_lr_scan_results.json` |
-| Tables 5.3 and 5.4, Figures 5.2 and 5.3 (24 seeds) | `run_multiseed_ptq_comparison.py` | `multiseed_summary.json`, `multiseed/`, `multiseed_paired_scatter.png`, `multiseed_lr_sensitivity.png` |
+| Tables 5.3 and 5.4, Figures 5.2 and 5.3 (24 seeds) | `run_multiseed_ptq_comparison.py`; Figures 5.2 and 5.3 drawn by `plot_thesis_figures.py` | `multiseed_summary.json`, `multiseed/`, `thesis_figures/mlp_paired_scatter.png`, `thesis_figures/mlp_lr_sensitivity.png` |
 
 ### Chapter 6: Quantizing convolutional networks
 
